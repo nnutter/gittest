@@ -2,6 +2,7 @@ package gittest
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -11,9 +12,9 @@ import (
 )
 
 // WithEnviron returns a copy of the current environment without inherited
-// GIT_* variables or GIT_EXEC_PATH entries in PATH. It does not change the
-// process environment and is safe to use in parallel tests. Append any
-// intentional Git overrides to the returned environment.
+// GIT_* variables, GIT_EXEC_PATH entries, or standard mise shim directories.
+// It does not change the process environment and is safe to use in parallel
+// tests. Append any intentional Git overrides to the returned environment.
 func WithEnviron() []string {
 	env := os.Environ()
 	execPath := os.Getenv("GIT_EXEC_PATH")
@@ -24,7 +25,7 @@ func WithEnviron() []string {
 			continue
 		}
 		if key == "PATH" {
-			if path, keep := rebasePath(value, execPath); keep {
+			if path, keep := sanitizePath(value, execPath); keep {
 				clean = append(clean, "PATH="+path)
 			}
 			continue
@@ -48,7 +49,7 @@ func WithSetenvEnviron(t testing.TB) {
 
 	path := os.Getenv("PATH")
 	execPath := os.Getenv("GIT_EXEC_PATH")
-	if rest, keep := rebasePath(path, execPath); !keep {
+	if rest, keep := sanitizePath(path, execPath); !keep {
 		unsetenv(t, "PATH")
 	} else if rest != path {
 		t.Setenv("PATH", rest)
@@ -74,16 +75,34 @@ func splitEnv(entry string) (key, value string) {
 	return key, value
 }
 
-func rebasePath(path, execPath string) (value string, keep bool) {
-	if execPath == "" {
-		return path, true
+func sanitizePath(path, execPath string) (value string, keep bool) {
+	var dataShims string
+	if dataDir := os.Getenv("MISE_DATA_DIR"); filepath.IsAbs(dataDir) {
+		dataShims = filepath.Join(dataDir, "shims")
 	}
 	// Launchers such as go test can prepend PATH entries after rebase did.
 	separator := string(os.PathListSeparator)
 	dirs := slices.DeleteFunc(strings.Split(path, separator), func(dir string) bool {
-		return dir == execPath
+		if execPath != "" && isExecPath(dir, execPath) {
+			return true
+		}
+		// Mise shims can reload mise configuration using the fixture's HOME.
+		clean := filepath.Clean(dir)
+		return clean == dataShims || isMiseShims(clean)
 	})
 	return strings.Join(dirs, separator), len(dirs) != 0
+}
+
+func isExecPath(dir, execPath string) bool {
+	return dir == execPath
+}
+
+func isMiseShims(clean string) bool {
+	return filepath.Base(clean) == "shims" && hasMiseParent(clean)
+}
+
+func hasMiseParent(clean string) bool {
+	return filepath.Base(filepath.Dir(clean)) == "mise"
 }
 
 func unsetenv(t testing.TB, key string) {
