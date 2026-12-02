@@ -21,6 +21,26 @@ func TestCommandContextReportsMissingGit(t *testing.T) {
 	require.ErrorIs(t, err, exec.ErrNotFound)
 }
 
+func TestCommandSkipsMiseGitShim(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses executable shell scripts")
+	}
+	root := t.TempDir()
+	shims := filepath.Join(root, "mise", "shims")
+	bin := filepath.Join(root, "bin")
+	require.NoError(t, os.MkdirAll(shims, 0o755))
+	require.NoError(t, os.Mkdir(bin, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(shims, "git"), []byte("#!/bin/sh\nexit 99\n"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nprintf 'git version fixture\\n'\n"), 0o700))
+	t.Setenv("PATH", strings.Join([]string{shims, bin}, string(os.PathListSeparator)))
+	t.Setenv("GIT_EXEC_PATH", "")
+	t.Setenv("MISE_DATA_DIR", "")
+
+	out, err := gittest.Command(t, root, "--version").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Equal(t, "git version fixture", strings.TrimSpace(string(out)))
+}
+
 func TestIsolatedEnvironIgnoresGlobalGitConfig(t *testing.T) {
 	home := t.TempDir()
 	config := filepath.Join(home, ".gitconfig")

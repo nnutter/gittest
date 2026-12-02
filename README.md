@@ -10,5 +10,6 @@ Choose the helper that fits your test:
 - `gittest.WithSetenvEnviron` sanitizes the process environment and restores it at test cleanup; use it only in serial tests.
 
 All three remove inherited `GIT_*` variables and strip the inherited `GIT_EXEC_PATH` directory from `PATH`.
+They also strip standard `mise/shims` directories and `$MISE_DATA_DIR/shims` so Git lookup can use an installed binary under an isolated test `HOME`.
 Append intentional Git settings to `Command`'s `Env` or to the slice returned by `WithEnviron` after sanitizing.
 The helpers do not disable Git's usual system or global config files.

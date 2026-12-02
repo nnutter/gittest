@@ -2,6 +2,8 @@ package gittest_test
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,7 +13,10 @@ import (
 
 func TestWithSetenvEnviron(t *testing.T) {
 	const gitCore = "/opt/git/libexec/git-core"
-	originalPath := gitCore + string(os.PathListSeparator) + "/usr/bin"
+	miseData := filepath.Join(t.TempDir(), "tools")
+	toolBin := filepath.Join(miseData, "installs", "git", "bin")
+	separator := string(os.PathListSeparator)
+	originalPath := strings.Join([]string{gitCore, filepath.Join(miseData, "shims"), toolBin, "/usr/bin"}, separator)
 	inherited := map[string]string{
 		"GIT_PREFIX":            "",
 		"GIT_EXEC_PATH":         gitCore,
@@ -25,6 +30,7 @@ func TestWithSetenvEnviron(t *testing.T) {
 		t.Setenv(key, value)
 	}
 	t.Setenv("PATH", originalPath)
+	t.Setenv("MISE_DATA_DIR", miseData)
 	t.Setenv("GITTEST_OPT_IN", "kept")
 
 	t.Run("sanitized", func(t *testing.T) {
@@ -34,7 +40,7 @@ func TestWithSetenvEnviron(t *testing.T) {
 			_, ok := os.LookupEnv(key)
 			assert.False(t, ok, "%s should be unset", key)
 		}
-		assert.Equal(t, "/usr/bin", os.Getenv("PATH"))
+		assert.Equal(t, strings.Join([]string{toolBin, "/usr/bin"}, separator), os.Getenv("PATH"))
 		assert.Equal(t, "kept", os.Getenv("GITTEST_OPT_IN"))
 	})
 
