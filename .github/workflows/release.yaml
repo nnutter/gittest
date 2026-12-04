@@ -19,6 +19,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          if ! gh release view "$TAG" --json publishedAt --jq '.publishedAt != null' | grep -qx true; then
+          if ! grep -qx true < <(gh release view "$TAG" --json publishedAt --jq '.publishedAt != null'); then
             gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
           fi
